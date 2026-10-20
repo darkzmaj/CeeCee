@@ -1,0 +1,7 @@
+.gradle/
+build/
+app/build/
+rust/cuki_core/target/
+local.properties
+.idea/
+*.iml

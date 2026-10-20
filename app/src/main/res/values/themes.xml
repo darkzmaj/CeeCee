@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="cuki_bg">#F4F6FF</color>
+    <color name="ic_bg_a">#7FC0FF</color>
+    <color name="ic_bg_b">#8088DE</color>
+    <style name="Theme.Cuki" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">@color/cuki_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>
