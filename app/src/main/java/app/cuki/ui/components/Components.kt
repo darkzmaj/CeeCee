@@ -60,6 +60,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -197,6 +199,7 @@ fun Pill(
         modifier
             .clip(CircleShape)
             .bounceClick(onClick = onClick)
+            .semantics { this.selected = selected }
             .background(bg, CircleShape)
             .border(1.dp, if (selected) Color.Transparent else look.cardBorder, CircleShape)
             .padding(horizontal = 14.dp, vertical = 9.dp),
@@ -217,6 +220,7 @@ fun ColorDot(c: Color, selected: Boolean, size: Dp = 34.dp, onClick: () -> Unit)
     val s by animateFloatAsState(if (selected) 1.12f else 1f, look.spring(), label = "s")
     Box(
         Modifier.size(size).graphicsLayer { scaleX = s; scaleY = s }.clip(CircleShape).bounceClick(onClick = onClick)
+            .semantics { this.selected = selected }
             .background(c, CircleShape)
             .border(ring, MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f), CircleShape)
             .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape),
