@@ -5,3 +5,4 @@ rust/cuki_core/target/
 local.properties
 .idea/
 *.iml
+keystore/
