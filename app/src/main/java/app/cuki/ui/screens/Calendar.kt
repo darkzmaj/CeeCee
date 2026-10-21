@@ -91,7 +91,7 @@ fun CalendarScreen(onSettings: () -> Unit) {
         LazyColumn(contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 190.dp)) {
             item {
                 ScreenHeader("Calendar", null, onSettings, inset = 8.dp) {
-                    HeaderIcon(Icons.Rounded.Today) {
+                    HeaderIcon(Icons.Rounded.Today, "Jump to today") {
                         selectedEpoch = today.toEpochDay()
                         scope.launch { pager.animateScrollToPage(CENTER) }
                     }

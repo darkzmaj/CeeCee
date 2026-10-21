@@ -121,7 +121,7 @@ fun TimersScreen(onSettings: () -> Unit) {
     LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 190.dp)) {
         item {
             ScreenHeader("Timers", if (d.timers.isEmpty()) "Countdowns that ring when done" else "${d.timers.count { it.state == TimerState.RUNNING }} running", onSettings, inset = 4.dp) {
-                if (d.timers.isNotEmpty()) HeaderIcon(if (composing) Icons.Rounded.Close else Icons.Rounded.PlayArrow) { composing = !composing }
+                if (d.timers.isNotEmpty()) HeaderIcon(if (composing) Icons.Rounded.Close else Icons.Rounded.PlayArrow, if (composing) "Close new timer" else "New timer") { composing = !composing }
             }
         }
         item {

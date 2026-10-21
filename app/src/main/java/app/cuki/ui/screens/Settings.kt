@@ -141,7 +141,7 @@ fun SettingsScreen(activity: FragmentActivity, onBack: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 60.dp)) {
         item {
             Row(Modifier.padding(top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                HeaderIcon(Icons.AutoMirrored.Rounded.ArrowBack, onBack)
+                HeaderIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
                 Spacer(Modifier.width(12.dp))
                 Text("Settings", style = MaterialTheme.typography.headlineLarge)
             }

@@ -176,19 +176,19 @@ fun ScreenHeader(title: String, subtitle: String?, onSettings: () -> Unit, inset
         }
         extra?.invoke()
         AnimatedVisibility(sec.security.anyLock, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
-            HeaderIcon(Icons.Rounded.Lock) { Auth.lock() }
+            HeaderIcon(Icons.Rounded.Lock, "Lock now") { Auth.lock() }
         }
-        HeaderIcon(Icons.Rounded.Settings, onSettings)
+        HeaderIcon(Icons.Rounded.Settings, "Settings", onSettings)
     }
 }
 
 @Composable
-fun HeaderIcon(icon: ImageVector, onClick: () -> Unit) {
+fun HeaderIcon(icon: ImageVector, desc: String, onClick: () -> Unit) {
     val look = LocalLook.current
     Box(
         Modifier.padding(start = 6.dp).size(44.dp).clip(CircleShape).bounceClick(onClick = onClick).background(look.card).border(1.dp, look.cardBorder, CircleShape),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp)) }
+    ) { Icon(icon, desc, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp)) }
 }
 
 /** Fades content in with a small rise; [index] staggers list items. */
