@@ -1,87 +1,100 @@
 package app.cuki.ui.components
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import app.cuki.data.BgStyle
+import app.cuki.data.BgKind
 import app.cuki.data.Vibe
 import app.cuki.ui.theme.LocalLook
+import app.cuki.ui.theme.readableOn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlin.math.cos
-import kotlin.math.sin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Live wall-clock that ticks aligned to the next [stepMs] boundary. */
 @Composable
@@ -104,12 +117,13 @@ fun rememberFrameNow(): Long {
     return now
 }
 
-fun Modifier.bounceClick(enabled: Boolean = true, scaleDown: Float = 0.94f, onClick: () -> Unit): Modifier = composed {
+/** Click with a slight press-in; no bounce. */
+fun Modifier.bounceClick(enabled: Boolean = true, scaleDown: Float = 0.97f, onClick: () -> Unit): Modifier = composed {
     val look = LocalLook.current
     val haptic = LocalHapticFeedback.current
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    val s by animateFloatAsState(if (pressed) scaleDown else 1f, look.spring(stiff = 900f, damp = 0.55f), label = "press")
+    val s by animateFloatAsState(if (pressed) scaleDown else 1f, look.tween(120), label = "press")
     this
         .graphicsLayer { scaleX = s; scaleY = s }
         .clickable(src, null, enabled) {
@@ -118,97 +132,133 @@ fun Modifier.bounceClick(enabled: Boolean = true, scaleDown: Float = 0.94f, onCl
         }
 }
 
+// ---------------------------------------------------------------- backgrounds
+
+/** Decodes a content:// image off the main thread, downsampled to about [maxPx]. */
 @Composable
-fun AnimatedBackdrop(modifier: Modifier = Modifier) {
-    val look = LocalLook.current
-    val cs = MaterialTheme.colorScheme
-    Box(modifier.fillMaxSize().background(cs.background)) {
-        if (look.a.bg == BgStyle.SOLID) return@Box
-        val inf = rememberInfiniteTransition(label = "bg")
-        val dur = if (look.anim <= 0f) 1_000_000 else (22000 / look.anim).toInt()
-        val t by inf.animateFloat(0f, (2 * Math.PI).toFloat(), infiniteRepeatable(tween(dur, easing = LinearEasing)), label = "t")
-        val k = look.a.bgIntensity * if (look.dark) 0.55f else 0.38f
-        val a1 = look.accent; val a2 = look.accent2; val a3 = cs.tertiary
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width; val h = size.height
-            fun blob(c: Color, cx: Float, cy: Float, r: Float, alpha: Float) =
-                drawCircle(Brush.radialGradient(listOf(c.copy(alpha = alpha), c.copy(alpha = 0f)), Offset(cx, cy), r), r, Offset(cx, cy))
-            if (look.a.bg == BgStyle.AURORA) {
-                blob(a1, w * (0.15f + 0.25f * cos(t)), h * (0.12f + 0.08f * sin(t * 2)), w * 0.95f, k)
-                blob(a2, w * (0.9f + 0.15f * sin(t)), h * (0.35f + 0.12f * cos(t)), w * 0.8f, k * 0.85f)
-                blob(a3, w * (0.4f + 0.3f * sin(t + 1f)), h * (0.92f + 0.05f * cos(t * 2)), w * 0.9f, k * 0.6f)
-            } else {
-                for (i in 0 until 4) {
-                    val ph = t + i * 1.6f
-                    val c = listOf(a1, a2, a3, lerp(a1, a2, 0.5f))[i]
-                    blob(c, w * (0.5f + 0.42f * cos(ph)), h * (0.5f + 0.4f * sin(ph * 0.7f)), w * 0.7f, k * 0.7f)
-                }
-            }
+fun rememberUriBitmap(uri: String?, maxPx: Int = 1600): ImageBitmap? {
+    val ctx = LocalContext.current
+    val bmp by produceState<ImageBitmap?>(null, uri) {
+        value = if (uri == null) null else withContext(Dispatchers.IO) {
+            runCatching {
+                val u = Uri.parse(uri)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                ctx.contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxPx) sample *= 2
+                ctx.contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    return bmp
+}
+
+/** Solid colour, two-colour gradient, or a picked photo darkened by [dim]. kind == null draws nothing. */
+@Composable
+fun StyledBackground(kind: BgKind?, c1: Color, c2: Color, imageUri: String?, dim: Float, modifier: Modifier = Modifier, scrim: Color = Color.Black) {
+    when (kind) {
+        null -> Unit
+        BgKind.COLOR -> Box(modifier.fillMaxSize().background(c1))
+        BgKind.GRADIENT -> Box(modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c1, c2))))
+        BgKind.IMAGE -> Box(modifier.fillMaxSize().background(c1)) {
+            rememberUriBitmap(imageUri)?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            Box(Modifier.fillMaxSize().background(scrim.copy(alpha = dim.coerceIn(0f, 0.9f))))
         }
     }
 }
 
+// ---------------------------------------------------------------- surfaces & rows
+
+/** Flat rounded group, like One UI settings cards. */
 @Composable
-fun GlassCard(
-    modifier: Modifier = Modifier,
-    tint: Color? = null,
-    corner: Dp? = null,
-    padding: Dp = 18.dp,
-    onClick: (() -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
+fun Panel(modifier: Modifier = Modifier, padding: Dp = 0.dp, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val look = LocalLook.current
-    val shape = RoundedCornerShape(corner ?: look.corner)
-    val bg = if (tint != null) lerp(look.card, tint, if (look.dark) 0.16f else 0.10f) else look.card
     Column(
-        modifier
-            .clip(shape)
-            .then(if (onClick != null) Modifier.bounceClick(scaleDown = 0.97f, onClick = onClick) else Modifier)
-            .background(bg, shape)
-            .border(BorderStroke(1.dp, look.cardBorder), shape)
+        modifier.fillMaxWidth().clip(look.cardShape).background(look.card)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(padding),
         content = content,
     )
 }
 
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable (() -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text.uppercase(), style = MaterialTheme.typography.labelMedium, color = LocalLook.current.muted, modifier = Modifier.weight(1f))
-        trailing?.invoke()
+fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text, style = MaterialTheme.typography.labelLarge, color = LocalLook.current.muted,
+        modifier = modifier.padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+fun RowDivider() = HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = 0.5.dp, color = LocalLook.current.divider)
+
+/** A settings-style row: title, optional summary in accent, optional trailing slot. */
+@Composable
+fun SettingRow(
+    title: String,
+    summary: String? = null,
+    icon: ImageVector? = null,
+    iconTint: Color? = null,
+    chevron: Boolean = false,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    trailing: @Composable (RowScope.() -> Unit)? = null,
+) {
+    val look = LocalLook.current
+    Row(
+        Modifier.fillMaxWidth().then(if (onClick != null && enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 20.dp, vertical = 16.dp).graphicsLayer { alpha = if (enabled) 1f else 0.4f },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            val t = iconTint ?: look.accent
+            Box(Modifier.size(34.dp).clip(CircleShape).background(t), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = t.readableOn(), modifier = Modifier.size(19.dp))
+            }
+            Spacer(Modifier.width(16.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (summary != null) Text(summary, style = MaterialTheme.typography.bodyMedium, color = look.accent, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        trailing?.invoke(this)
+        if (chevron) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = look.muted)
     }
 }
 
 @Composable
-fun Pill(
-    text: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
-    color: Color? = null,
-    onClick: () -> Unit,
-) {
+fun SwitchRow(title: String, summary: String? = null, checked: Boolean, icon: ImageVector? = null, enabled: Boolean = true, onChange: (Boolean) -> Unit) =
+    SettingRow(title, summary, icon, enabled = enabled, onClick = { onChange(!checked) }) {
+        Spacer(Modifier.width(12.dp)); CSwitch(checked, enabled = enabled, onChange = onChange)
+    }
+
+@Composable
+fun CSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true, color: Color? = null) {
     val look = LocalLook.current
     val c = color ?: look.accent
-    val bg by animateColorAsState(if (selected) c else look.card, look.tween(220), label = "pillbg")
-    val fg by animateColorAsState(
-        if (selected) (if (c.red * 0.3f + c.green * 0.59f + c.blue * 0.11f > 0.6f) Color(0xFF111322) else Color.White) else MaterialTheme.colorScheme.onSurface,
-        look.tween(220), label = "pillfg",
-    )
+    val x by animateDpAsState(if (checked) 22.dp else 3.dp, look.spring(stiff = Spring.StiffnessMedium), label = "knob")
+    val track by animateColorAsState(if (checked) c else look.muted.copy(alpha = 0.35f), look.tween(160), label = "track")
+    Box(
+        Modifier.width(48.dp).height(26.dp).clip(CircleShape).background(track)
+            .clickable(enabled = enabled) { onChange(!checked) }.semantics { selected = checked },
+        contentAlignment = Alignment.CenterStart,
+    ) { Box(Modifier.offset(x = x).size(20.dp).clip(CircleShape).background(Color.White)) }
+}
+
+@Composable
+fun Pill(text: String, selected: Boolean, modifier: Modifier = Modifier, icon: ImageVector? = null, color: Color? = null, onClick: () -> Unit) {
+    val look = LocalLook.current
+    val c = color ?: look.accent
+    val bg by animateColorAsState(if (selected) c else Color.Transparent, look.tween(160), label = "pillbg")
+    val fg = if (selected) c.readableOn() else MaterialTheme.colorScheme.onSurface
     Row(
-        modifier
-            .clip(CircleShape)
-            .bounceClick(onClick = onClick)
-            .semantics { this.selected = selected }
+        modifier.clip(CircleShape).clickable(onClick = onClick).semantics { this.selected = selected }
             .background(bg, CircleShape)
-            .border(1.dp, if (selected) Color.Transparent else look.cardBorder, CircleShape)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .border(1.dp, if (selected) Color.Transparent else look.divider, CircleShape)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AnimatedVisibility(selected && icon == null, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
-            Icon(Icons.Rounded.Check, null, tint = fg, modifier = Modifier.padding(end = 6.dp).size(16.dp))
-        }
-        if (icon != null) Icon(icon, null, tint = fg, modifier = Modifier.padding(end = 6.dp).size(18.dp))
+        if (icon != null) Icon(icon, null, tint = fg, modifier = Modifier.padding(end = 6.dp).size(17.dp))
         Text(text, color = fg, style = MaterialTheme.typography.labelLarge)
     }
 }
@@ -216,131 +266,179 @@ fun Pill(
 @Composable
 fun ColorDot(c: Color, selected: Boolean, size: Dp = 34.dp, onClick: () -> Unit) {
     val look = LocalLook.current
-    val ring by animateDpAsState(if (selected) 3.dp else 0.dp, look.spring(), label = "ring")
-    val s by animateFloatAsState(if (selected) 1.12f else 1f, look.spring(), label = "s")
     Box(
-        Modifier.size(size).graphicsLayer { scaleX = s; scaleY = s }.clip(CircleShape).bounceClick(onClick = onClick)
-            .semantics { this.selected = selected }
+        Modifier.size(size).clip(CircleShape).clickable(onClick = onClick).semantics { this.selected = selected }
             .background(c, CircleShape)
-            .border(ring, MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f), CircleShape)
-            .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape),
+            .border(if (selected) 2.5.dp else 1.dp, if (selected) MaterialTheme.colorScheme.onBackground else look.divider, CircleShape),
         contentAlignment = Alignment.Center,
-    ) {
-        AnimatedVisibility(selected, enter = scaleIn(look.spring()) + fadeIn(), exit = scaleOut() + fadeOut()) {
-            Icon(Icons.Rounded.Check, null, tint = if (c.red + c.green + c.blue > 2.2f) Color.Black else Color.White, modifier = Modifier.size(16.dp))
-        }
-    }
+    ) { if (selected) Icon(Icons.Rounded.Check, null, tint = c.readableOn(), modifier = Modifier.size(16.dp)) }
 }
 
+/** Filled call-to-action in the user's chosen button shape. */
 @Composable
-fun IconBubble(icon: ImageVector, tint: Color, modifier: Modifier = Modifier, size: Dp = 40.dp) {
-    Box(modifier.size(size).clip(CircleShape).background(tint.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(size * 0.52f))
-    }
-}
-
-/** Primary call-to-action with a gradient fill. */
-@Composable
-fun GradientButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit) {
+fun PrimaryButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, color: Color? = null, onClick: () -> Unit) {
     val look = LocalLook.current
-    val shape = RoundedCornerShape(look.corner.coerceAtMost(28.dp))
+    val c = color ?: look.accent
     Row(
-        modifier
-            .clip(shape)
-            .bounceClick(enabled) { onClick() }
-            .background(
-                if (enabled) Brush.linearGradient(listOf(look.accent, look.accent2))
-                else Brush.linearGradient(listOf(look.muted.copy(alpha = 0.3f), look.muted.copy(alpha = 0.3f))),
-                shape,
-            )
-            .padding(horizontal = 22.dp, vertical = 15.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+        modifier.height(52.dp).clip(look.button).bounceClick(enabled, onClick = onClick)
+            .background(if (enabled) c else look.muted.copy(alpha = 0.25f)).padding(horizontal = 24.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
-        Text(text, color = Color.White, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+        val fg = if (enabled) c.readableOn() else look.muted
+        if (icon != null) { Icon(icon, null, tint = fg, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
+        Text(text, color = fg, style = MaterialTheme.typography.titleSmall)
     }
 }
 
+/** Tonal secondary button. */
 @Composable
 fun SoftButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, color: Color? = null, onClick: () -> Unit) {
     val look = LocalLook.current
-    val c = color ?: look.accent
-    val shape = RoundedCornerShape(look.corner.coerceAtMost(28.dp))
+    val c = color ?: MaterialTheme.colorScheme.onSurface
     Row(
-        modifier.clip(shape).bounceClick(onClick = onClick).background(c.copy(alpha = 0.14f), shape).padding(horizontal = 18.dp, vertical = 13.dp),
+        modifier.height(48.dp).clip(look.button).bounceClick(onClick = onClick).background(look.muted.copy(alpha = 0.14f)).padding(horizontal = 18.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) { Icon(icon, null, tint = c, modifier = Modifier.size(19.dp)); if (text.isNotEmpty()) Spacer(Modifier.width(8.dp)) }
+        if (icon != null) { Icon(icon, if (text.isEmpty()) text else null, tint = c, modifier = Modifier.size(20.dp)); if (text.isNotEmpty()) Spacer(Modifier.width(8.dp)) }
         if (text.isNotEmpty()) Text(text, color = c, style = MaterialTheme.typography.labelLarge)
-    }
-}
-
-/** Digits that roll vertically when they change. */
-@Composable
-fun RollingText(text: String, style: androidx.compose.ui.text.TextStyle, color: Color = Color.Unspecified, modifier: Modifier = Modifier) {
-    val look = LocalLook.current
-    Row(modifier) {
-        text.forEachIndexed { i, ch ->
-            AnimatedContent(
-                targetState = ch,
-                transitionSpec = {
-                    (slideInVertically(look.spring(stiff = 500f, damp = 0.8f)) { -it } + fadeIn(look.tween(180)))
-                        .togetherWith(slideOutVertically(look.spring(stiff = 500f, damp = 0.8f)) { it } + fadeOut(look.tween(140)))
-                },
-                label = "digit$i",
-            ) { c -> Text(c.toString(), style = style, color = color) }
-        }
     }
 }
 
 @Composable
 fun EmptyState(icon: ImageVector, title: String, sub: String, modifier: Modifier = Modifier) {
     val look = LocalLook.current
-    val inf = rememberInfiniteTransition(label = "empty")
-    val y by inf.animateFloat(-6f, 6f, infiniteRepeatable(tween(look.ms(1800).coerceAtLeast(1)), RepeatMode.Reverse), label = "y")
-    Column(modifier.fillMaxWidth().padding(vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            Modifier.graphicsLayer { translationY = y }.size(84.dp).clip(CircleShape)
-                .background(Brush.linearGradient(listOf(look.accent.copy(alpha = 0.25f), look.accent2.copy(alpha = 0.18f)))),
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, null, tint = look.accent, modifier = Modifier.size(38.dp)) }
-        Spacer(Modifier.height(14.dp))
+    Column(modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null, tint = look.muted.copy(alpha = 0.6f), modifier = Modifier.size(44.dp))
+        Spacer(Modifier.height(12.dp))
         Text(title, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(sub, style = MaterialTheme.typography.bodyMedium, color = look.muted)
     }
 }
 
+/** Two or more categories on one page, e.g. Alarms | World clock. */
 @Composable
-fun ToggleRow(title: String, sub: String? = null, checked: Boolean, icon: ImageVector? = null, onChange: (Boolean) -> Unit) {
+fun Segmented(options: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
     val look = LocalLook.current
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onChange(!checked) }.padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) { IconBubble(icon, look.accent, size = 36.dp); Spacer(Modifier.width(12.dp)) }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = look.muted)
+    Row(modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(look.muted.copy(alpha = 0.12f)).padding(3.dp)) {
+        options.forEachIndexed { i, o ->
+            val sel = i == selected
+            val bg by animateColorAsState(if (sel) look.card.copy(alpha = 1f) else Color.Transparent, look.tween(160), label = "seg$i")
+            Box(
+                Modifier.weight(1f).fillMaxHeight().clip(CircleShape).background(bg).clickable { onSelect(i) }.semantics { this.selected = sel },
+                contentAlignment = Alignment.Center,
+            ) { Text(o, style = MaterialTheme.typography.labelLarge, color = if (sel) MaterialTheme.colorScheme.onSurface else look.muted) }
         }
-        CukiSwitch(checked, onChange)
     }
 }
 
-/** Custom animated switch. */
+// ---------------------------------------------------------------- wheel picker
+
+/** Endless snapping wheel, like the One UI time picker. Shows three rows; the middle one is the value. */
 @Composable
-fun CukiSwitch(checked: Boolean, onChange: (Boolean) -> Unit, color: Color? = null) {
+fun WheelPicker(
+    count: Int,
+    value: Int,
+    onChange: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.displayMedium,
+    rowHeight: Dp = 64.dp,
+    label: (Int) -> String = { "%02d".format(it) },
+) {
     val look = LocalLook.current
-    val c = color ?: look.accent
-    val x by animateDpAsState(if (checked) 22.dp else 2.dp, look.spring(stiff = 700f, damp = 0.6f), label = "knob")
-    val track by animateColorAsState(if (checked) c else look.muted.copy(alpha = 0.28f), look.tween(200), label = "track")
-    val knobW by animateDpAsState(if (checked) 24.dp else 22.dp, look.spring(), label = "kw")
-    Box(
-        Modifier.width(50.dp).height(28.dp).clip(CircleShape).background(track).bounceClick(scaleDown = 0.9f) { onChange(!checked) },
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Box(Modifier.padding(start = x).size(width = knobW, height = 24.dp).clip(CircleShape).background(Color.White))
+    val haptic = LocalHapticFeedback.current
+    val total = count * 2000
+    val origin = total / 2 - (total / 2) % count
+    val state = rememberLazyListState(origin + value - 1)
+    val fling = rememberSnapFlingBehavior(state)
+    val centered by remember {
+        derivedStateOf {
+            val li = state.layoutInfo
+            val mid = (li.viewportStartOffset + li.viewportEndOffset) / 2
+            li.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2 - mid) }?.index ?: (origin + value)
+        }
+    }
+    LaunchedEffect(centered) {
+        val v = centered % count
+        if (v != value) { if (look.haptics) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onChange(v) }
+    }
+    LaunchedEffect(value) { if (centered % count != value && !state.isScrollInProgress) state.scrollToItem(centered - centered % count + value - 1) }
+    LazyColumn(modifier.height(rowHeight * 3), state = state, flingBehavior = fling, horizontalAlignment = Alignment.CenterHorizontally) {
+        items(total) { i ->
+            val sel = i == centered
+            Box(Modifier.height(rowHeight).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(label(i % count), style = style, color = if (sel) MaterialTheme.colorScheme.onSurface else look.muted.copy(alpha = 0.35f))
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- slide to confirm
+
+/**
+ * Drag the knob to the end to confirm. Fills behind the knob, ticks every 10 %, springs back if let go early.
+ * TalkBack users get a plain click action instead of the drag.
+ */
+@Composable
+fun SlideToConfirm(
+    text: String,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+    accent: Color = LocalLook.current.accent,
+    track: Color = LocalLook.current.muted.copy(alpha = 0.15f),
+    textColor: Color = MaterialTheme.colorScheme.onSurface,
+    shape: Shape = CircleShape,
+    haptics: Boolean = LocalLook.current.haptics,
+) {
+    val scope = rememberCoroutineScope()
+    val x = remember { Animatable(0f) }
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    var dragging by remember { mutableStateOf(false) }
+    var done by remember { mutableStateOf(false) }
+    val knobScale by animateFloatAsState(if (dragging) 1.06f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "knob")
+    BoxWithConstraints(modifier.fillMaxWidth().height(76.dp).clip(shape).background(track).semantics { onClick(text) { onDone(); true } }) {
+        val pad = 6.dp
+        val knob = 64.dp
+        val max = with(density) { (maxWidth - knob - pad * 2).toPx() }.coerceAtLeast(1f)
+        val frac = (x.value / max).coerceIn(0f, 1f)
+        Box(
+            Modifier.padding(pad).fillMaxHeight().width(knob + (maxWidth - knob - pad * 2) * frac)
+                .clip(shape).background(accent.copy(alpha = 0.28f))
+        )
+        Text(
+            text, Modifier.align(Alignment.Center).padding(start = knob * 0.6f).graphicsLayer { alpha = (1f - frac * 1.6f).coerceAtLeast(0f) },
+            style = MaterialTheme.typography.titleSmall, color = textColor.copy(alpha = 0.75f),
+        )
+        Box(
+            Modifier.padding(pad).offset { IntOffset(x.value.roundToInt(), 0) }.size(knob)
+                .graphicsLayer { scaleX = knobScale; scaleY = knobScale }
+                .clip(shape).background(accent)
+                .pointerInput(max) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragging = true },
+                        onDragCancel = { dragging = false; scope.launch { x.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 500f)) } },
+                        onDragEnd = {
+                            dragging = false
+                            scope.launch {
+                                if (x.value > max * 0.82f && !done) {
+                                    done = true
+                                    x.animateTo(max, spring(stiffness = Spring.StiffnessMedium))
+                                    if (haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onDone()
+                                } else x.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 500f))
+                            }
+                        },
+                    ) { change, dx ->
+                        change.consume()
+                        val old = x.value
+                        val nv = (old + dx).coerceIn(0f, max)
+                        scope.launch { x.snapTo(nv) }
+                        if (haptics && (nv / max * 10).toInt() != (old / max * 10).toInt()) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = accent.readableOn(), modifier = Modifier.size(28.dp)) }
     }
 }
 
@@ -357,3 +455,11 @@ fun Centered(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> 
 
 @Composable
 fun ctx(): Context = LocalContext.current
+
+/** Rounded square used for chip-like icon buttons in headers. */
+@Composable
+fun HeaderIcon(icon: ImageVector, desc: String, onClick: () -> Unit) {
+    Box(Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, desc, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
+    }
+}

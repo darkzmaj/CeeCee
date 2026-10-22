@@ -6,6 +6,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -15,18 +16,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -53,93 +55,111 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneOffset
 
-/** System ringtone picker + silent toggle. type: RingtoneManager.TYPE_ALARM / TYPE_NOTIFICATION */
+/** Row that opens the system ringtone picker; the switch turns sound off. type: RingtoneManager.TYPE_ALARM / TYPE_NOTIFICATION */
 @Composable
-fun SoundPicker(spec: SoundSpec, type: Int, onChange: (SoundSpec) -> Unit) {
+fun SoundRow(spec: SoundSpec, type: Int, title: String = "Sound", onChange: (SoundSpec) -> Unit) {
     val c = ctx()
-    val look = LocalLook.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode == Activity.RESULT_OK) {
             @Suppress("DEPRECATION")
             val uri: Uri? = res.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
             if (uri == null) onChange(spec.copy(uri = "silent", name = "Silent"))
-            else {
-                val name = runCatching { RingtoneManager.getRingtone(c, uri)?.getTitle(c) }.getOrNull() ?: "Custom"
-                onChange(spec.copy(uri = uri.toString(), name = name))
-            }
+            else onChange(spec.copy(uri = uri.toString(), name = runCatching { RingtoneManager.getRingtone(c, uri)?.getTitle(c) }.getOrNull() ?: "Custom"))
         }
     }
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(spec.name, spec.uri != "silent", icon = Icons.Rounded.MusicNote) {
-                val i = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
-                    .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, type)
-                    .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-                    .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                    .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Choose sound")
-                    .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, spec.uri?.takeIf { it != "silent" }?.let(Uri::parse))
-                app.cuki.security.Auth.expectReturn()
-                launcher.launch(i)
-            }
-            Pill("Silent", spec.uri == "silent", icon = Icons.Rounded.NotificationsOff) {
-                onChange(if (spec.uri == "silent") spec.copy(uri = null, name = "Default") else spec.copy(uri = "silent", name = "Silent"))
-            }
-        }
+    val on = spec.uri != "silent"
+    SettingRow(title, if (on) spec.name else "Off", onClick = {
+        val i = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, type)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, title)
+            .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, spec.uri?.takeIf { it != "silent" }?.let(Uri::parse))
+        app.cuki.security.Auth.expectReturn()
+        launcher.launch(i)
+    }) {
+        Spacer(Modifier.width(12.dp))
+        CSwitch(on, { v -> onChange(if (v) spec.copy(uri = null, name = "Default") else spec.copy(uri = "silent", name = "Silent")) })
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun VibePicker(v: Vibe, onChange: (Vibe) -> Unit) {
+fun VibeRow(v: Vibe, onChange: (Vibe) -> Unit) {
     val c = ctx()
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Vibe.entries.forEach { e ->
-            Pill(e.label, e == v, icon = if (e == v) Icons.Rounded.Vibration else null) { onChange(e); previewVibe(c, e) }
+    var open by remember { mutableStateOf(false) }
+    SettingRow("Vibration", if (v == Vibe.NONE) "Off" else v.label, onClick = { open = true }) {
+        Spacer(Modifier.width(12.dp))
+        CSwitch(v != Vibe.NONE, { on -> onChange(if (on) Vibe.DEFAULT else Vibe.NONE) })
+    }
+    if (open) ChoiceDialog("Vibration pattern", Vibe.entries.filter { it != Vibe.NONE }, v, { it.label }, { open = false }) {
+        onChange(it); previewVibe(c, it)
+    }
+}
+
+/** Radio list in a dialog. Selecting keeps it open so sounds/vibrations can be previewed. */
+@Composable
+fun <T> ChoiceDialog(title: String, options: List<T>, selected: T, label: (T) -> String, onDismiss: () -> Unit, onPick: (T) -> Unit) {
+    val look = LocalLook.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                options.forEach { o ->
+                    Row(Modifier.fillMaxWidth().clickable { onPick(o) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(o == selected, { onPick(o) }, colors = RadioButtonDefaults.colors(selectedColor = look.accent))
+                        Text(label(o), style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text("Done") } },
+    )
+}
+
+@Composable
+fun LabeledSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, valueText: String, onChange: (Float) -> Unit) {
+    val look = LocalLook.current
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Row {
+            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(valueText, style = MaterialTheme.typography.bodyMedium, color = look.accent)
         }
+        Slider(
+            value, onChange, valueRange = range,
+            colors = SliderDefaults.colors(thumbColor = look.accent, activeTrackColor = look.accent, inactiveTrackColor = look.muted.copy(alpha = 0.25f)),
+        )
     }
 }
 
 @Composable
-fun VolumeRow(spec: SoundSpec, onChange: (SoundSpec) -> Unit) {
-    val look = LocalLook.current
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Volume", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(72.dp))
-            Slider(
-                spec.volume, { onChange(spec.copy(volume = it)) }, valueRange = 0.05f..1f, modifier = Modifier.weight(1f),
-                colors = SliderDefaults.colors(thumbColor = look.accent, activeTrackColor = look.accent),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text("${(spec.volume * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = look.muted)
-        }
-        ToggleRow("Gradually increase volume", "Fades in over 30 seconds", spec.ramp) { onChange(spec.copy(ramp = it)) }
-    }
+fun VolumeRows(spec: SoundSpec, onChange: (SoundSpec) -> Unit) {
+    LabeledSlider("Volume", spec.volume, 0.05f..1f, "${(spec.volume * 100).toInt()}%") { onChange(spec.copy(volume = it)) }
+    SwitchRow("Gradually increase volume", "Fades in over 30 seconds", spec.ramp) { onChange(spec.copy(ramp = it)) }
 }
 
-val OffsetPresets = listOf(0, 1, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080)
+val OffsetPresets = listOf(0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OffsetsPicker(selected: List<Int>, onChange: (List<Int>) -> Unit) {
     var custom by remember { mutableStateOf(false) }
     val all = (OffsetPresets + selected).distinct().sorted()
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         all.forEach { m ->
-            Pill(offsetLabel(m), m in selected) {
-                onChange(if (m in selected) selected - m else (selected + m).sortedDescending())
-            }
+            Pill(offsetLabel(m), m in selected) { onChange(if (m in selected) selected - m else (selected + m).sortedDescending()) }
         }
         Pill("Custom", false, icon = Icons.Rounded.Add) { custom = true }
     }
     if (custom) {
-        var minutes by remember { mutableStateOf("") }
+        var amount by remember { mutableStateOf("") }
         var unit by remember { mutableStateOf(1) }
         AlertDialog(
             onDismissRequest = { custom = false },
-            title = { Text("Custom alert") },
+            title = { Text("Custom warning") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(4) }, label = { Text("How long before") },
+                    OutlinedTextField(amount, { amount = it.filter(Char::isDigit).take(4) }, label = { Text("How long before") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Pill("Minutes", unit == 1) { unit = 1 }; Pill("Hours", unit == 60) { unit = 60 }; Pill("Days", unit == 1440) { unit = 1440 }
@@ -147,10 +167,7 @@ fun OffsetsPicker(selected: List<Int>, onChange: (List<Int>) -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton({
-                    minutes.toIntOrNull()?.let { onChange((selected + it * unit).distinct().sortedDescending()) }
-                    custom = false
-                }) { Text("Add") }
+                TextButton({ amount.toIntOrNull()?.let { onChange((selected + it * unit).distinct().sortedDescending()) }; custom = false }) { Text("Add") }
             },
             dismissButton = { TextButton({ custom = false }) { Text("Cancel") } },
         )
@@ -183,8 +200,8 @@ fun TimeDialog(initial: LocalTime, is24: Boolean, title: String = "Pick time", o
                 st,
                 colors = TimePickerDefaults.colors(
                     selectorColor = look.accent,
-                    timeSelectorSelectedContainerColor = look.accent.copy(alpha = 0.25f),
-                    periodSelectorSelectedContainerColor = look.accent.copy(alpha = 0.25f),
+                    timeSelectorSelectedContainerColor = look.accent.copy(alpha = 0.2f),
+                    periodSelectorSelectedContainerColor = look.accent.copy(alpha = 0.2f),
                 ),
             )
         },

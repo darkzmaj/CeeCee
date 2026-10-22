@@ -21,7 +21,7 @@ class AlertReceiver : BroadcastReceiver() {
                 if (r.ringLikeAlarm && offset <= 0) {
                     RingService.start(ctx, Scheduler.KIND_REMINDER, r.id, r.title, if (offset < 0) "Snoozed reminder" else "Reminder", r.sound)
                 } else {
-                    Notifier.showReminder(ctx, r, occ, offset, d.security.hideNotificationContent, d.defaults.snoozeMin)
+                    Notifier.showReminder(ctx, r, occ, offset, d.security.hideNotificationContent, r.snoozeMin)
                 }
             }
             Scheduler.KIND_ALARM -> {

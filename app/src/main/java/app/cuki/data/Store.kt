@@ -60,9 +60,17 @@ object Store {
     internal fun seed(d: VaultData) { _state.value = d }
 
     fun upsertReminder(r: Reminder) = update { d ->
-        d.copy(reminders = if (d.reminders.any { it.id == r.id }) d.reminders.map { if (it.id == r.id) r else it } else d.reminders + r)
+        // A note's deadline marked done (e.g. from the notification) completes the note too.
+        val notes = if (r.noteId == null) d.notes else d.notes.map { n ->
+            if (n.id != r.noteId) n
+            else n.copy(status = if (r.done) NoteStatus.DONE else if (n.status == NoteStatus.DONE) NoteStatus.TODO else n.status)
+        }
+        d.copy(notes = notes, reminders = if (d.reminders.any { it.id == r.id }) d.reminders.map { if (it.id == r.id) r else it } else d.reminders + r)
     }
-    fun deleteReminder(id: String) = update { d -> d.copy(reminders = d.reminders.filterNot { it.id == id }) }
+    fun deleteReminder(id: String) = update { d ->
+        val noteId = d.reminders.firstOrNull { it.id == id }?.noteId
+        d.copy(reminders = d.reminders.filterNot { it.id == id }, notes = d.notes.map { if (it.id == noteId) it.copy(dueAt = null) else it })
+    }
     fun upsertAlarm(a: Alarm) = update { d ->
         d.copy(alarms = if (d.alarms.any { it.id == a.id }) d.alarms.map { if (it.id == a.id) a else it } else d.alarms + a)
     }
@@ -73,7 +81,22 @@ object Store {
     fun deleteTimer(id: String) = update { d -> d.copy(timers = d.timers.filterNot { it.id == id }) }
     fun appearance(f: (Appearance) -> Appearance) = update { it.copy(appearance = f(it.appearance)) }
     fun security(f: (Security) -> Security) = update { it.copy(security = f(it.security)) }
-    fun defaults(f: (Defaults) -> Defaults) = update { it.copy(defaults = f(it.defaults)) }
+
+    /** Saves a note and keeps its due-date reminder (id "note:<id>") in step, so deadlines alert and show in the calendar. */
+    fun upsertNote(n: Note) = update { d ->
+        val note = n.copy(updated = System.currentTimeMillis())
+        val notes = if (d.notes.any { it.id == n.id }) d.notes.map { if (it.id == n.id) note else it } else listOf(note) + d.notes
+        d.copy(notes = notes, reminders = withNoteReminder(d.reminders, note))
+    }
+    fun deleteNote(id: String) = update { d ->
+        d.copy(notes = d.notes.filterNot { it.id == id }, reminders = d.reminders.filterNot { it.noteId == id })
+    }
+    fun upsertProject(p: Project) = update { d ->
+        d.copy(projects = if (d.projects.any { it.id == p.id }) d.projects.map { if (it.id == p.id) p else it } else d.projects + p)
+    }
+    fun deleteProject(id: String) = update { d ->
+        d.copy(projects = d.projects.filterNot { it.id == id }, notes = d.notes.map { if (it.projectId == id) it.copy(projectId = null) else it })
+    }
 
     fun wipeAll() {
         Scheduler.cancelAll(app, _state.value)
@@ -85,4 +108,16 @@ object Store {
     }
 
     fun newId(): String = UUID.randomUUID().toString()
+}
+
+internal fun withNoteReminder(list: List<Reminder>, n: Note): List<Reminder> {
+    val rid = "note:${n.id}"
+    val others = list.filterNot { it.id == rid }
+    if (n.dueAt == null) return others
+    val old = list.firstOrNull { it.id == rid }
+    val r = (old ?: Reminder(rid, n.title, at = n.dueAt)).copy(
+        title = n.title.ifBlank { "Note due" }, at = n.dueAt, offsets = n.warnBefore, color = n.color, noteId = n.id,
+        done = n.status == NoteStatus.DONE, snoozeUntil = if (old?.at == n.dueAt) old.snoozeUntil else null,
+    )
+    return others + r
 }

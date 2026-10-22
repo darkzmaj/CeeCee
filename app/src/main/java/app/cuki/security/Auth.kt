@@ -3,7 +3,6 @@ package app.cuki.security
 import android.app.Application
 import android.content.Context
 import android.os.SystemClock
-import android.util.Base64
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricPrompt
@@ -16,6 +15,10 @@ import app.cuki.core.Native
 import app.cuki.data.Store
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.security.MessageDigest
+import java.util.Base64
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 object Auth {
     private val _unlocked = MutableStateFlow(false)
@@ -42,26 +45,36 @@ object Auth {
     fun lock() { if (Store.now.security.anyLock) _unlocked.value = false }
     fun markUnlocked() { _unlocked.value = true }
 
-    // ---------- Google Authenticator (TOTP, RFC 6238) ----------
-    fun newSecret(): ByteArray = Native.randomBytes(20)
-    fun secretBase32(secret: ByteArray) = Native.base32(secret)
-    fun otpauth(secret: ByteArray): String =
-        "otpauth://totp/Cuki:My%20device?secret=${secretBase32(secret)}&issuer=Cuki&algorithm=SHA1&digits=6&period=30"
+    // ---------- Password ----------
+    private const val ITERATIONS = 120_000
+    private val b64 = Base64.getEncoder()
+    private val unb64 = Base64.getDecoder()
 
-    fun storedSecret(): ByteArray? = Store.now.security.totpSecret?.let { Base64.decode(it, Base64.NO_WRAP) }
+    internal fun hash(password: String, salt: ByteArray, iterations: Int = ITERATIONS): ByteArray {
+        val spec = PBEKeySpec(password.toCharArray(), salt, iterations, 256)
+        try { return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded } finally { spec.clearPassword() }
+    }
+
+    /** Slow (PBKDF2): call off the main thread. */
+    fun setPassword(password: String) {
+        val salt = Native.randomBytes(16)
+        val h = hash(password, salt)
+        Store.security { it.copy(passwordHash = b64.encodeToString(h), passwordSalt = b64.encodeToString(salt), failedAttempts = 0, lockoutUntil = 0) }
+    }
+
+    fun clearPassword() = Store.security { it.copy(passwordHash = null, passwordSalt = null, biometric = false, failedAttempts = 0, lockoutUntil = 0) }
 
     sealed interface Check { data object Ok : Check; data class Wrong(val left: Int) : Check; data class LockedOut(val untilMs: Long) : Check }
 
-    /** Verifies against the stored secret with ±1 step drift, replay protection and escalating lockout. */
-    fun verifyCode(code: String): Check {
+    /** Constant-time check with escalating lockout after 5 wrong tries. Slow (PBKDF2): call off the main thread. */
+    fun verifyPassword(password: String): Check {
         val s = Store.now.security
         val now = System.currentTimeMillis()
         if (s.lockoutUntil > now) return Check.LockedOut(s.lockoutUntil)
-        val secret = storedSecret() ?: return Check.Ok
-        val step = Native.totpVerify(secret, code, now / 1000, 1)
-        secret.fill(0)
-        if (step >= 0 && step > s.totpLastStep) {
-            Store.security { it.copy(totpLastStep = step, failedAttempts = 0, lockoutUntil = 0) }
+        val stored = s.passwordHash ?: return Check.Ok
+        val salt = unb64.decode(s.passwordSalt ?: return Check.Ok)
+        if (MessageDigest.isEqual(hash(password, salt), unb64.decode(stored))) {
+            Store.security { it.copy(failedAttempts = 0, lockoutUntil = 0) }
             return Check.Ok
         }
         val fails = s.failedAttempts + 1
@@ -70,27 +83,22 @@ object Auth {
         return if (lockMs > 0) Check.LockedOut(now + lockMs) else Check.Wrong(5 - fails)
     }
 
-    /** Used during enrolment, before the secret is saved. */
-    fun verifyCandidate(secret: ByteArray, code: String): Long = Native.totpVerify(secret, code, System.currentTimeMillis() / 1000, 1)
-
-    // ---------- Biometrics ----------
+    // ---------- Fingerprint ----------
     fun biometricStatus(ctx: Context): Int = BiometricManager.from(ctx).canAuthenticate(BIOMETRIC_STRONG)
     fun biometricAvailable(ctx: Context) = biometricStatus(ctx) == BiometricManager.BIOMETRIC_SUCCESS
 
-    fun promptBiometric(activity: FragmentActivity, title: String = "Unlock Cuki", onResult: (Boolean, String?) -> Unit) {
+    fun promptBiometric(activity: FragmentActivity, title: String = "Unlock CeeCee", onResult: (Boolean, String?) -> Unit) {
         val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onResult(true, null)
-            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = onResult(false, errString.toString())
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) =
+                onResult(false, errString.toString().takeUnless { errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON || errorCode == BiometricPrompt.ERROR_USER_CANCELED })
         })
         val info = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
-            .setSubtitle("Use your fingerprint")
-            .setNegativeButtonText("Cancel")
+            .setNegativeButtonText("Use password")
             .setAllowedAuthenticators(BIOMETRIC_STRONG)
             .setConfirmationRequired(false)
             .build()
         prompt.authenticate(info)
     }
-
-    fun encodeSecret(b: ByteArray): String = Base64.encodeToString(b, Base64.NO_WRAP)
 }
