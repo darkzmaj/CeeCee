@@ -73,3 +73,12 @@ fun gmtOffset(z: ZoneId, at: java.time.Instant = java.time.Instant.now()): Strin
     val h = abs(s) / 3600; val m = (abs(s) % 3600) / 60
     return "GMT" + (if (s >= 0) "+" else "−") + h + (if (m > 0) ":%02d".format(m) else "")
 }
+
+/** "7 hours 12 minutes", the way One UI Clock words the time until an alarm. */
+fun countdownText(ms: Long): String {
+    if (ms < 60_000) return "less than a minute"
+    val m = (ms + 59_999) / 60_000
+    val d = m / 1440; val h = (m % 1440) / 60; val mm = m % 60
+    fun p(n: Long, w: String) = "$n $w${if (n == 1L) "" else "s"}"
+    return listOfNotNull(if (d > 0) p(d, "day") else null, if (h > 0) p(h, "hour") else null, if (mm > 0 && d == 0L) p(mm, "minute") else null).joinToString(" ")
+}

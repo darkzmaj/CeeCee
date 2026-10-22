@@ -29,6 +29,39 @@ data class SoundSpec(
 )
 
 @Serializable
+enum class BgKind(val label: String) { COLOR("Colour"), GRADIENT("Gradient"), IMAGE("Image") }
+
+@Serializable
+enum class ButtonShape(val label: String) { PILL("Pill"), ROUNDED("Rounded"), SQUARE("Square"), CIRCLE("Circle") }
+
+/** Look of the full-screen ring screen. Every alarm/timer carries its own copy. */
+@Serializable
+data class RingStyle(
+    val name: String = "Midnight",
+    val bg: BgKind = BgKind.COLOR,
+    val color1: Long = 0xFF0E1116,
+    val color2: Long = 0xFF1E2A44,
+    val imageUri: String? = null,
+    /** 0 = image/colour as is, 1 = fully darkened. */
+    val dim: Float = 0.35f,
+    val textColor: Long = 0xFFFFFFFF,
+    val accent: Long = 0xFF3E91FF,
+    val buttonShape: ButtonShape = ButtonShape.PILL,
+    /** Opacity of buttons and the slider track. */
+    val buttonAlpha: Float = 0.18f,
+)
+
+val RingPresets = listOf(
+    RingStyle(),
+    RingStyle("Daylight", BgKind.COLOR, 0xFFF4F4F6, 0xFFFFFFFF, textColor = 0xFF111111, accent = 0xFF3E91FF, buttonAlpha = 0.10f),
+    RingStyle("Sunrise", BgKind.GRADIENT, 0xFFFF9A5C, 0xFF5B3A8C, accent = 0xFFFFFFFF, buttonAlpha = 0.22f, dim = 0.1f),
+    RingStyle("Ocean", BgKind.GRADIENT, 0xFF0B3D5C, 0xFF07131F, accent = 0xFF4FC3F7, dim = 0.1f),
+    RingStyle("Forest", BgKind.GRADIENT, 0xFF1F3B2C, 0xFF0B1410, accent = 0xFF7BD88F, buttonShape = ButtonShape.ROUNDED, dim = 0.1f),
+    RingStyle("Mono", BgKind.COLOR, 0xFF000000, 0xFF000000, accent = 0xFFFFFFFF, buttonShape = ButtonShape.SQUARE, buttonAlpha = 0.14f),
+    RingStyle("Rose", BgKind.GRADIENT, 0xFF4A1830, 0xFF14080F, accent = 0xFFFF7AB6, buttonShape = ButtonShape.CIRCLE, dim = 0.1f),
+)
+
+@Serializable
 data class Reminder(
     val id: String,
     val title: String,
@@ -46,10 +79,13 @@ data class Reminder(
     val sound: SoundSpec = SoundSpec(),
     val ringLikeAlarm: Boolean = false,
     val persistent: Boolean = false,
-    val color: Long = 0xFF7C8CFF,
+    val snoozeMin: Int = 10,
+    val color: Long = 0xFF3E91FF,
     val done: Boolean = false,
     val doneOccurrences: Set<String> = emptySet(),
     val snoozeUntil: Long? = null,
+    /** Set when this reminder is the due date of a note. */
+    val noteId: String? = null,
     val created: Long = System.currentTimeMillis(),
 )
 
@@ -63,11 +99,12 @@ data class Alarm(
     val label: String = "",
     val enabled: Boolean = true,
     val sound: SoundSpec = SoundSpec(ramp = true),
-    val snoozeMin: Int = 10,
+    val snoozeMin: Int = 5,
+    val snoozeEnabled: Boolean = true,
     val autoSilenceMin: Int = 10,
     val skipNext: Long? = null,
     val snoozedUntil: Long? = null,
-    val color: Long = 0xFF7C8CFF,
+    val style: RingStyle = RingStyle(),
 )
 
 @Serializable
@@ -82,7 +119,7 @@ data class CukiTimer(
     val endAt: Long = 0,
     val remainingMs: Long = durationMs,
     val sound: SoundSpec = SoundSpec(),
-    val color: Long = 0xFFFF8A7C,
+    val style: RingStyle = RingStyle(),
 )
 
 @Serializable
@@ -97,75 +134,97 @@ data class Stopwatch(
 data class WorldClock(val zone: String, val label: String? = null)
 
 @Serializable
-enum class ThemeMode { SYSTEM, LIGHT, DARK, AMOLED }
+enum class NoteStatus(val label: String) { TODO("To do"), DOING("In progress"), DONE("Done"), IDEA("Ideas") }
+
+@Serializable
+data class CheckItem(val id: String, val text: String, val done: Boolean = false)
+
+@Serializable
+data class LogEntry(val at: Long, val text: String)
+
+@Serializable
+data class Note(
+    val id: String,
+    val title: String = "",
+    val body: String = "",
+    val projectId: String? = null,
+    val status: NoteStatus = NoteStatus.TODO,
+    val checklist: List<CheckItem> = emptyList(),
+    /** Chat-style running log: short timestamped messages to yourself. */
+    val log: List<LogEntry> = emptyList(),
+    val pinned: Boolean = false,
+    val color: Long = 0xFF3E91FF,
+    /** Local ISO date-time; when set, a linked reminder warns you before it. */
+    val dueAt: String? = null,
+    val warnBefore: List<Int> = listOf(1440, 60, 0),
+    val updated: Long = System.currentTimeMillis(),
+)
+
+@Serializable
+data class Project(val id: String, val name: String, val color: Long = 0xFF3E91FF)
+
+@Serializable
+enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 
 @Serializable
 enum class FontChoice(val label: String) {
-    OUTFIT("Outfit"), INTER("Inter"), SPACE_GROTESK("Space Grotesk"), SORA("Sora"), MANROPE("Manrope"),
-    NUNITO("Nunito"), COMFORTAA("Comfortaa"), LORA("Lora (serif)"), JETBRAINS_MONO("JetBrains Mono"), SYSTEM("System")
+    SYSTEM("System"), INTER("Inter"), OUTFIT("Outfit"), MANROPE("Manrope"), SORA("Sora"), SPACE_GROTESK("Space Grotesk"),
+    NUNITO("Nunito"), COMFORTAA("Comfortaa"), LORA("Lora (serif)"), JETBRAINS_MONO("JetBrains Mono")
 }
 
+/** App-wide wallpaper behind every page. */
 @Serializable
-enum class BgStyle(val label: String) { AURORA("Aurora"), MESH("Mesh"), SOLID("Solid") }
+data class Backdrop(
+    val kind: BgKind? = null,
+    val color1: Long = 0xFF1E2A44,
+    val color2: Long = 0xFF0E1116,
+    val imageUri: String? = null,
+    val dim: Float = 0.4f,
+)
 
 @Serializable
 data class Appearance(
     val mode: ThemeMode = ThemeMode.SYSTEM,
-    val accent: Long = 0xFF7C8CFF,
-    val accent2: Long = 0xFF7FC8FF,
+    val accent: Long = 0xFF3E91FF,
     val dynamicColor: Boolean = false,
-    val font: FontChoice = FontChoice.OUTFIT,
+    val font: FontChoice = FontChoice.SYSTEM,
     val fontScale: Float = 1f,
-    val corner: Int = 22,
     val animSpeed: Float = 1f,
-    val bg: BgStyle = BgStyle.AURORA,
-    val bgIntensity: Float = 0.8f,
+    val backdrop: Backdrop = Backdrop(),
+    /** Opacity of cards; lower it to let a custom background show through. */
+    val cardAlpha: Float = 1f,
+    val buttonShape: ButtonShape = ButtonShape.PILL,
     val clock24h: Boolean? = null,
-    val showSeconds: Boolean = true,
     val weekStartsMonday: Boolean = true,
     val haptics: Boolean = true,
-    val navLabels: Boolean = true,
-    val glass: Boolean = true,
 )
 
 @Serializable
-enum class UnlockPolicy { EITHER, BOTH }
-
-@Serializable
 data class Security(
-    val totpSecret: String? = null, // base64
-    val totpLastStep: Long = -1,
+    /** PBKDF2-HMAC-SHA256 of the app password, base64. null = no lock. */
+    val passwordHash: String? = null,
+    val passwordSalt: String? = null,
     val biometric: Boolean = false,
-    val policy: UnlockPolicy = UnlockPolicy.EITHER,
     val autoLockSec: Int = 0,
     val secureScreen: Boolean = true,
     val hideNotificationContent: Boolean = false,
     val failedAttempts: Int = 0,
     val lockoutUntil: Long = 0,
 ) {
-    val totpEnabled get() = totpSecret != null
-    val anyLock get() = totpEnabled || biometric
+    val anyLock get() = passwordHash != null
 }
 
 @Serializable
-data class Defaults(
-    val reminderOffsets: List<Int> = listOf(15, 10, 5, 0),
-    val reminderSound: SoundSpec = SoundSpec(),
-    val alarmSound: SoundSpec = SoundSpec(ramp = true),
-    val timerSound: SoundSpec = SoundSpec(),
-    val snoozeMin: Int = 10,
-)
-
-@Serializable
 data class VaultData(
-    val version: Int = 1,
+    val version: Int = 2,
     val reminders: List<Reminder> = emptyList(),
     val alarms: List<Alarm> = emptyList(),
     val timers: List<CukiTimer> = emptyList(),
     val stopwatch: Stopwatch = Stopwatch(),
     val clocks: List<WorldClock> = listOf(WorldClock("Europe/London"), WorldClock("America/New_York"), WorldClock("Asia/Tokyo")),
+    val notes: List<Note> = emptyList(),
+    val projects: List<Project> = emptyList(),
     val appearance: Appearance = Appearance(),
     val security: Security = Security(),
-    val defaults: Defaults = Defaults(),
     val onboarded: Boolean = false,
 )

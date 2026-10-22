@@ -54,7 +54,7 @@ class RingService : Service() {
                     Store.upsertAlarm(it.copy(snoozedUntil = now + it.snoozeMin * 60_000L, enabled = true))
                 }
                 Scheduler.KIND_REMINDER -> Store.now.reminders.firstOrNull { it.id == r.id }?.let {
-                    Store.upsertReminder(it.copy(snoozeUntil = now + Store.now.defaults.snoozeMin * 60_000L))
+                    Store.upsertReminder(it.copy(snoozeUntil = now + it.snoozeMin * 60_000L))
                 }
             }
         }
@@ -87,7 +87,7 @@ class RingService : Service() {
         if (i == null) { stopSelf(); return START_NOT_STICKY }
         val kind = i.getStringExtra("kind") ?: Scheduler.KIND_ALARM
         val id = i.getStringExtra("id") ?: ""
-        val title = i.getStringExtra("title") ?: "Cuki"
+        val title = i.getStringExtra("title") ?: "CeeCee"
         val sub = i.getStringExtra("sub") ?: ""
         val sound = runCatching { Store.json.decodeFromString(SoundSpec.serializer(), i.getStringExtra("sound")!!) }.getOrDefault(SoundSpec())
         val notif = Notifier.ringNotification(this, kind, id, title, sub)

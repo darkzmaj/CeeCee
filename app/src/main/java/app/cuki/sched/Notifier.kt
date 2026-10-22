@@ -84,7 +84,7 @@ object Notifier {
             offset % 60 == 0 -> "In ${offset / 60} h"
             else -> "In ${offset / 60} h ${offset % 60} min"
         }
-        val title = if (hide) "Cuki reminder" else r.title
+        val title = if (hide) "CeeCee reminder" else r.title
         val text = if (hide) when_ else listOf(when_, r.notes).filter { it.isNotBlank() }.joinToString(" · ")
         val b = NotificationCompat.Builder(ctx, reminderChannel(ctx, r.sound))
             .setSmallIcon(R.drawable.ic_stat_cuki)
@@ -100,7 +100,7 @@ object Notifier {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(
                 NotificationCompat.Builder(ctx, CH_LIVE).setSmallIcon(R.drawable.ic_stat_cuki)
-                    .setContentTitle("Cuki").setContentText("You have a reminder").build()
+                    .setContentTitle("CeeCee").setContentText("You have a reminder").build()
             )
             .addAction(0, "Done", action(ctx, ActionReceiver.DONE, r.id, occ, 1))
             .addAction(0, "Snooze $snoozeMin min", action(ctx, ActionReceiver.SNOOZE_REM, r.id, occ, 2, snoozeMin))
@@ -123,7 +123,8 @@ object Notifier {
             .setOngoing(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .addAction(0, "Dismiss", action(ctx, ActionReceiver.STOP_RING, id, null, 4))
-        if (kind != Scheduler.KIND_TIMER) b.addAction(0, "Snooze", action(ctx, ActionReceiver.SNOOZE_RING, id, null, 5))
+        val canSnooze = app.cuki.data.Store.now.alarms.firstOrNull { it.id == id }?.snoozeEnabled != false
+        if (kind != Scheduler.KIND_TIMER) { if (canSnooze) b.addAction(0, "Snooze", action(ctx, ActionReceiver.SNOOZE_RING, id, null, 5)) }
         else b.addAction(0, "+1 min", action(ctx, ActionReceiver.TIMER_PLUS, id, null, 6))
         return b.build()
     }
@@ -138,7 +139,7 @@ object Notifier {
             .setContentTitle((t.label.ifBlank { "Timer" }) + more)
             .setUsesChronometer(true).setChronometerCountDown(true).setWhen(t.endAt).setShowWhen(true)
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
-            .setColor(t.color.toInt())
+            .setColor(t.style.accent.toInt())
             .setContentIntent(openApp(ctx, 4))
             .addAction(0, "Pause", action(ctx, ActionReceiver.TIMER_PAUSE, t.id, null, 7))
             .build()
