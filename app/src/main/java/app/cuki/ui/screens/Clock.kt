@@ -76,6 +76,7 @@ import app.cuki.ui.components.SwitchRow
 import app.cuki.ui.components.VibeRow
 import app.cuki.ui.components.VolumeRows
 import app.cuki.ui.components.WheelPicker
+import app.cuki.ui.components.rememberFrameNow
 import app.cuki.ui.components.rememberNow
 import app.cuki.ui.countdownText
 import app.cuki.ui.fmtTime
@@ -305,11 +306,13 @@ fun AlarmEditor(id: String?, onClose: () -> Unit) {
 // ---------------------------------------------------------------- world clock
 
 @Composable
-fun AnalogClock(epochMs: Long, zone: ZoneId, size: Dp, modifier: Modifier = Modifier) {
+fun AnalogClock(zone: ZoneId, size: Dp, modifier: Modifier = Modifier) {
     val look = LocalLook.current
     val onS = MaterialTheme.colorScheme.onSurface
-    val z = Instant.ofEpochMilli(epochMs).atZone(zone)
-    val sec = z.second.toFloat()
+    // Frame-timed so the second hand sweeps smoothly; falls back to per-second ticks when motion is off.
+    val now = if (look.anim > 0f) rememberFrameNow() else rememberNow(1000)
+    val z = Instant.ofEpochMilli(now).atZone(zone)
+    val sec = z.second + z.nano / 1e9f
     val min = z.minute + sec / 60f
     val hr = (z.hour % 12) + min / 60f
     Canvas(modifier.size(size)) {
@@ -347,7 +350,7 @@ private fun WorldClockList() {
     LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp)) {
         item {
             Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                AnalogClock(now, zone, 200.dp)
+                AnalogClock(zone, 200.dp)
                 Spacer(Modifier.height(16.dp))
                 Text(fmtTime(local.toLocalTime(), h24), style = MaterialTheme.typography.displaySmall)
                 Text("${zoneCity(zone.id)} · local time", style = MaterialTheme.typography.bodyMedium, color = look.muted)

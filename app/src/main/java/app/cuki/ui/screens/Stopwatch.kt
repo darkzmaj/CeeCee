@@ -22,6 +22,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -91,52 +97,44 @@ private fun StopwatchView() {
     val now = if (sw.running) rememberFrameNow() else System.currentTimeMillis()
     val elapsed = sw.accumulated + if (sw.running) now - sw.startedAt else 0
     fun set(s: Stopwatch) = Store.update { it.copy(stopwatch = s) }
-    val digits = MaterialTheme.typography.displayLarge.copy(fontSize = 64.sp, fontWeight = FontWeight.Light, fontFeatureSettings = tabular)
+    val digits = MaterialTheme.typography.displayLarge.copy(fontSize = 68.sp, fontWeight = FontWeight.Light, fontFeatureSettings = tabular)
 
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(fmtDuration(elapsed), style = digits)
-                Text(".%02d".format((elapsed / 10) % 100), style = digits.copy(fontSize = 40.sp), color = look.muted, modifier = Modifier.padding(bottom = 6.dp))
+                Text(fmtDuration(elapsed), style = digits, color = if (sw.running || elapsed == 0L) MaterialTheme.colorScheme.onSurface else look.muted)
+                Text(".%02d".format((elapsed / 10) % 100), style = digits.copy(fontSize = 40.sp), color = look.muted, modifier = Modifier.padding(bottom = 8.dp))
             }
         }
-        if (sw.laps.isNotEmpty()) {
-            val splits = sw.laps.mapIndexed { i, total -> total - (if (i == 0) 0 else sw.laps[i - 1]) }
-            val best = splits.minOrNull(); val worst = splits.maxOrNull()
-            val small = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = tabular)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 8.dp)) {
-                listOf("Lap", "Lap times", "Overall time").forEachIndexed { i, h ->
-                    Text(h, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = look.muted, textAlign = if (i == 0) TextAlign.Start else TextAlign.End)
-                }
-            }
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 28.dp)) {
-                itemsIndexed(splits.reversed(), key = { i, _ -> splits.size - i }) { i, s ->
-                    val n = splits.size - i
-                    val col = when { splits.size < 2 -> MaterialTheme.colorScheme.onSurface; s == best -> Color(0xFF2FAF5F); s == worst -> Color(0xFFE5484D); else -> MaterialTheme.colorScheme.onSurface }
-                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                        Text("%02d".format(n), Modifier.weight(1f), style = small, color = look.muted)
-                        Text(fmtDuration(s, true), Modifier.weight(1f), style = small, color = col, textAlign = TextAlign.End)
-                        Text(fmtDuration(sw.laps[n - 1], true), Modifier.weight(1f), style = small, textAlign = TextAlign.End)
-                    }
-                }
-            }
-        } else Spacer(Modifier.weight(1f))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val stop = { set(Stopwatch()) }
             when {
                 sw.running -> {
-                    SoftButton("Lap", Modifier.weight(1f)) { set(sw.copy(laps = sw.laps + elapsed)) }
-                    PrimaryButton("Stop", Modifier.weight(1f), color = Color(0xFFE5484D)) {
+                    PrimaryButton("Stop", Modifier.weight(1f), color = Color(0xFFE5484D), onClick = stop)
+                    RoundIconButton(Icons.Rounded.Pause, "Pause") {
                         set(sw.copy(running = false, accumulated = sw.accumulated + (System.currentTimeMillis() - sw.startedAt)))
                     }
                 }
                 elapsed > 0 -> {
-                    SoftButton("Reset", Modifier.weight(1f)) { set(Stopwatch()) }
                     PrimaryButton("Resume", Modifier.weight(1f)) { set(sw.copy(running = true, startedAt = System.currentTimeMillis())) }
+                    RoundIconButton(Icons.Rounded.Stop, "Stop", onClick = stop)
                 }
                 else -> PrimaryButton("Start", Modifier.weight(1f)) { set(sw.copy(running = true, startedAt = System.currentTimeMillis())) }
             }
         }
     }
+}
+
+@Composable
+private fun RoundIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, onClick: () -> Unit) {
+    val look = LocalLook.current
+    Box(
+        Modifier.size(52.dp).clip(CircleShape).background(look.muted.copy(alpha = 0.14f)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, desc, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp)) }
 }
 
 // ---------------------------------------------------------------- timer

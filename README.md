@@ -10,10 +10,10 @@ Notes, alarms, world clock, timers, stopwatch and a calendar in one Android app.
 CeeCee 2.0 uses a new app ID (`eu.darkzmaj.ceecee`), so it installs next to the old Cuki 1.0 app rather than over it.
 
 ## Pages
-- **Today**: the time, your next alarm countdown, running timer, and everything due today and in the next two weeks. Swipe right to complete, left to delete.
+- **Today**: the time, your next alarm countdown, running timer, and everything due today and in the next two weeks. Swipe right to complete, left to delete. Completed tasks disappear automatically 24 hours after you finish them.
 - **Notes**: notes grouped into projects with To do / In progress / Done / Ideas. Each note can have a checklist, a chat-style log of quick updates to yourself, and a due date with as many warnings as you like (e.g. 1 day, 1 hour, on time). Due dates ring like reminders and show in Today and Calendar.
 - **Clock**: *Alarms* shows "Alarm in 7 hours 12 minutes" for the earliest alarm, then your alarms. *World clock* shows an analog clock and your cities.
-- **Stopwatch**: *Stopwatch* with a lap table (fastest/slowest highlighted), and *Timer* with hour/minute/second wheels, presets and several timers at once.
+- **Stopwatch**: a clean *Stopwatch* (start, pause, resume, stop) and a *Timer* with hour/minute/second wheels, presets and several timers at once.
 - **Calendar**: month view with coloured dots and the selected day's agenda.
 
 ## Per-item settings

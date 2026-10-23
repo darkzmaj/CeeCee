@@ -2,6 +2,9 @@ package app.cuki
 
 import app.cuki.data.Note
 import app.cuki.data.NoteStatus
+import app.cuki.data.Repeat
+import app.cuki.data.sweepCompleted
+import app.cuki.data.VaultData
 import app.cuki.data.Reminder
 import app.cuki.data.withNoteReminder
 import app.cuki.security.Auth
@@ -37,5 +40,18 @@ class LogicTest {
         assertEquals("1 minute", countdownText(60_000))
         assertEquals("7 hours 12 minutes", countdownText((7 * 60 + 12) * 60_000L))
         assertEquals("1 day 2 hours", countdownText((26 * 60 + 5) * 60_000L))
+    }
+
+    @Test fun completedTasksAreRemovedAfterTwentyFourHours() {
+        val now = 1_000_000_000_000L
+        val base = Reminder("keepRecent", "Recent", at = "2030-01-01T09:00", done = true, completedAt = now - 23 * 3_600_000L)
+        val data = VaultData(reminders = listOf(
+            base,
+            base.copy(id = "goneOld", completedAt = now - 25 * 3_600_000L),
+            base.copy(id = "keepOpen", done = false, completedAt = null),
+            base.copy(id = "keepRepeat", repeat = Repeat.DAILY, completedAt = now - 48 * 3_600_000L),
+            base.copy(id = "keepNote", noteId = "n1", completedAt = now - 48 * 3_600_000L),
+        ))
+        assertEquals(setOf("keepRecent", "keepOpen", "keepRepeat", "keepNote"), sweepCompleted(data, now).reminders.map { it.id }.toSet())
     }
 }

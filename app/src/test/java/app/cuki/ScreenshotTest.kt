@@ -68,7 +68,7 @@ class ScreenshotTest {
     @Test fun s08() = tab(2, "08_clock_light", light)
     @Test fun s09() = shot("09_alarm_editor", light) { AlarmEditor("a") {} }
     @Test fun s10() = shot("10_note_editor", sampleData()) { NoteEditor(sampleData().notes[0]) {} }
-    @Test fun s11() = shot("11_ring_sunrise", sampleData()) { RingFace(RingPresets[2], "07:30", "Thu, 23 Oct", "Work", "Alarm", {}, onSnooze = {}) }
+    @Test fun s11() = shot("11_ring_sunrise", sampleData()) { RingFace(RingPresets[2], "11:51 PM", "Thu, 23 Oct", "Work", "Alarm", {}, onSnooze = {}) }
     @Test fun s12() = shot("12_ring_designer", sampleData()) {
         FullPage("Ring screen", {}) { item { app.cuki.ui.components.RingStyleEditor(RingPresets[0]) {} } }
     }

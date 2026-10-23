@@ -80,7 +80,13 @@ fun RingFace(
         Column(Modifier.fillMaxSize().then(insets).padding(horizontal = 28.dp, vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(48.dp))
             Text(date, style = MaterialTheme.typography.titleMedium, color = text.copy(alpha = 0.75f))
-            Text(time, style = MaterialTheme.typography.displayLarge.copy(fontSize = 92.sp, fontWeight = FontWeight.Light), color = text)
+            // Keep the clock on one line: hours:minutes big, any AM/PM smaller alongside.
+            val period = time.substringAfter(' ', "")
+            val clock = time.substringBefore(' ')
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(clock, style = MaterialTheme.typography.displayLarge.copy(fontSize = 88.sp, fontWeight = FontWeight.Light), color = text, maxLines = 1, softWrap = false)
+                if (period.isNotEmpty()) Text(period, style = MaterialTheme.typography.headlineMedium, color = text.copy(alpha = 0.85f), modifier = Modifier.padding(start = 8.dp, bottom = 14.dp))
+            }
             Spacer(Modifier.height(8.dp))
             Text(title, style = MaterialTheme.typography.headlineSmall, color = text, textAlign = TextAlign.Center)
             if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodyLarge, color = text.copy(alpha = 0.7f))
