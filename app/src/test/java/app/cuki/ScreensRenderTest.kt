@@ -67,7 +67,7 @@ fun sampleData(mode: ThemeMode = ThemeMode.DARK): VaultData {
             CukiTimer("t1", "Pizza", 931_000, TimerState.RUNNING, System.currentTimeMillis() + 512_000, 931_000),
             CukiTimer("t2", "Tea", 300_000, TimerState.PAUSED, 0, 120_000),
         ),
-        stopwatch = Stopwatch(false, 0, 83_450, listOf(20_000, 41_000, 83_000)),
+        stopwatch = Stopwatch(false, 0, 83_450),
         projects = listOf(Project("p1", "Work", 0xFF3E91FF), Project("p2", "Home", 0xFF4CC46B)),
         notes = listOf(
             Note("n1", "Quarterly report", "Numbers from finance, then slides.", "p1", NoteStatus.DOING,
@@ -112,7 +112,7 @@ class ScreensRenderTest {
     }
     @Test fun onboarding() = render(VaultData()) { Onboarding() }.also { has("CeeCee") }
     @Test fun lock() = render(sampleData().copy(security = Security(passwordHash = "AAAA", passwordSalt = "AAAA"))) { LockScreen(rule.activity) }.also { has("CeeCee is locked") }
-    @Test fun settings() = render(sampleData()) { SettingsScreen(rule.activity) {} }.also { has("Maj Kovačič"); has("Source code") }
+    @Test fun settings() = render(sampleData()) { SettingsScreen(rule.activity) {} }.also { has("Appearance"); has("About CeeCee") }
     @Test fun shellAllTabs() {
         val tab = mutableIntStateOf(0)
         render(sampleData()) { Shell(rule.activity, tab) }

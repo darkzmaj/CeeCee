@@ -31,12 +31,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -112,39 +110,31 @@ fun SettingsScreen(activity: FragmentActivity, onBack: () -> Unit) {
     fun page(p: @Composable (() -> Unit) -> Unit) { overlay.value = { p { overlay.value = null } } }
     BackHandler(onBack = onBack)
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp)) {
-        item {
-            Column(Modifier.fillMaxWidth()) {
-                Box(Modifier.padding(start = 4.dp, top = 6.dp)) { HeaderIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) }
-                Box(Modifier.fillMaxWidth().height(170.dp), contentAlignment = Alignment.Center) {
+    Column(Modifier.fillMaxSize().safeTop()) {
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, bottom = 4.dp)) { HeaderIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp)) {
+            item {
+                Box(Modifier.fillMaxWidth().height(140.dp), contentAlignment = Alignment.Center) {
                     Text("Settings", style = MaterialTheme.typography.displaySmall)
                 }
             }
-        }
-        item {
-            Panel {
-                SettingRow("Appearance", "Theme, colours, font, background, buttons", Icons.Rounded.Palette, Color(0xFF3E91FF), onClick = { page { AppearancePage(it) } })
-                RowDivider()
-                SettingRow("Lock & privacy", if (d.security.anyLock) (if (d.security.biometric) "Password and fingerprint" else "Password") else "No lock",
-                    Icons.Rounded.Lock, Color(0xFF8B5CF6), onClick = { page { LockPage(activity, it) } })
-                RowDivider()
-                SettingRow("Date & time", "Clock format, first day of week", Icons.Rounded.Schedule, Color(0xFF2FAF5F), onClick = { page { TimePage(it) } })
+            item {
+                Panel {
+                    SettingRow("Appearance", "Theme, colours, font, background, buttons", Icons.Rounded.Palette, Color(0xFF3E91FF), onClick = { page { AppearancePage(it) } })
+                    RowDivider()
+                    SettingRow("Lock & privacy", if (d.security.anyLock) (if (d.security.biometric) "Password and fingerprint" else "Password") else "No lock",
+                        Icons.Rounded.Lock, Color(0xFF8B5CF6), onClick = { page { LockPage(activity, it) } })
+                    RowDivider()
+                    SettingRow("Date & time", "Clock format, first day of week", Icons.Rounded.Schedule, Color(0xFF2FAF5F), onClick = { page { TimePage(it) } })
+                }
             }
-        }
-        item { Spacer(Modifier.height(14.dp)) }
-        item {
-            Panel {
-                SettingRow("Notifications & alarms", "Make sure alerts are never late", Icons.Rounded.NotificationsActive, Color(0xFFFF8A3D), onClick = { page { ReliabilityPage(it) } })
-                RowDivider()
-                SettingRow("About CeeCee", "Version ${BuildConfig.VERSION_NAME}", Icons.Rounded.Info, Color(0xFF8E8E93), onClick = { page { AboutPage(it, onBack) } })
-            }
-        }
-        item { Spacer(Modifier.height(14.dp)) }
-        item {
-            Panel {
-                SettingRow("Developed by Maj Kovačič aka DarkZmaj", "darkzmaj.eu", Icons.Rounded.Person, look.accent, onClick = { openUrl(activity, DEVELOPER_URL) })
-                RowDivider()
-                SettingRow("Source code", "github.com/darkzmaj/CeeCee", Icons.Rounded.Code, Color(0xFF6E6E73), onClick = { openUrl(activity, SOURCE_URL) })
+            item { Spacer(Modifier.height(14.dp)) }
+            item {
+                Panel {
+                    SettingRow("Notifications & alarms", "Make sure alerts are never late", Icons.Rounded.NotificationsActive, Color(0xFFFF8A3D), onClick = { page { ReliabilityPage(it) } })
+                    RowDivider()
+                    SettingRow("About CeeCee", "Version ${BuildConfig.VERSION_NAME}", Icons.Rounded.Info, Color(0xFF8E8E93), onClick = { page { AboutPage(it, onBack) } })
+                }
             }
         }
     }

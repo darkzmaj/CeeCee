@@ -25,7 +25,10 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.ui.composed
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -104,7 +107,7 @@ fun Shell(activity: FragmentActivity, tab: MutableIntState) {
             AnimatedContent(settings, hidden, transitionSpec = { fadeIn(look.tween(180)).togetherWith(fadeOut(look.tween(120))) }, label = "settings") { open ->
                 if (open) SettingsScreen(activity) { settings = false }
                 else Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.weight(1f).statusBarsPadding()) {
+                    Box(Modifier.weight(1f).safeTop()) {
                         AnimatedContent(tab.intValue, transitionSpec = { fadeIn(look.tween(160)).togetherWith(fadeOut(look.tween(100))) }, label = "tab") { t ->
                             val openSettings = { settings = true }
                             when (t) {
@@ -181,8 +184,8 @@ fun FullPage(
     BackHandler(onBack = onBack)
     Box(Modifier.fillMaxSize().background(look.bg)) {
         AppBackdrop()
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.fillMaxSize().safeTop()) {
+            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 HeaderIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 actions()
@@ -210,3 +213,6 @@ fun EditorBar(onCancel: () -> Unit, onSave: () -> Unit, saveEnabled: Boolean = t
         }
     }
 }
+
+/** Status bar, camera cutout and side insets, so headers sit clear of them on every phone. */
+fun Modifier.safeTop(): Modifier = composed { windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)) }

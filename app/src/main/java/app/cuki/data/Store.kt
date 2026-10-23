@@ -65,8 +65,16 @@ object Store {
             if (n.id != r.noteId) n
             else n.copy(status = if (r.done) NoteStatus.DONE else if (n.status == NoteStatus.DONE) NoteStatus.TODO else n.status)
         }
-        d.copy(notes = notes, reminders = if (d.reminders.any { it.id == r.id }) d.reminders.map { if (it.id == r.id) r else it } else d.reminders + r)
+        val stamped = r.copy(completedAt = when {
+            !r.done -> null
+            r.completedAt != null -> r.completedAt
+            else -> System.currentTimeMillis()
+        })
+        d.copy(notes = notes, reminders = if (d.reminders.any { it.id == stamped.id }) d.reminders.map { if (it.id == stamped.id) stamped else it } else d.reminders + stamped)
     }
+
+    /** Removes standalone tasks completed more than 24h ago. Note deadlines (noteId) are kept. */
+    fun cleanupCompleted(now: Long = System.currentTimeMillis()) = update { sweepCompleted(it, now) }
     fun deleteReminder(id: String) = update { d ->
         val noteId = d.reminders.firstOrNull { it.id == id }?.noteId
         d.copy(reminders = d.reminders.filterNot { it.id == id }, notes = d.notes.map { if (it.id == noteId) it.copy(dueAt = null) else it })
@@ -120,4 +128,10 @@ internal fun withNoteReminder(list: List<Reminder>, n: Note): List<Reminder> {
         done = n.status == NoteStatus.DONE, snoozeUntil = if (old?.at == n.dueAt) old.snoozeUntil else null,
     )
     return others + r
+}
+
+/** Drops non-repeating standalone tasks completed 24h+ ago; keeps repeats, open tasks and note deadlines. */
+internal fun sweepCompleted(d: VaultData, now: Long): VaultData {
+    val keep = d.reminders.filterNot { it.repeat == Repeat.NONE && it.noteId == null && it.done && it.completedAt != null && now - it.completedAt >= 86_400_000L }
+    return if (keep.size == d.reminders.size) d else d.copy(reminders = keep)
 }

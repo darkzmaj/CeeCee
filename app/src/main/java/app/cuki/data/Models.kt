@@ -84,6 +84,8 @@ data class Reminder(
     val done: Boolean = false,
     val doneOccurrences: Set<String> = emptySet(),
     val snoozeUntil: Long? = null,
+    /** When this task was marked done; completed tasks are auto-removed 24h later. */
+    val completedAt: Long? = null,
     /** Set when this reminder is the due date of a note. */
     val noteId: String? = null,
     val created: Long = System.currentTimeMillis(),
@@ -127,7 +129,6 @@ data class Stopwatch(
     val running: Boolean = false,
     val startedAt: Long = 0,
     val accumulated: Long = 0,
-    val laps: List<Long> = emptyList(),
 )
 
 @Serializable
