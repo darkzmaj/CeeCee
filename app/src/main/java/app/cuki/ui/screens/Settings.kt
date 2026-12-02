@@ -93,7 +93,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
 
-const val DEVELOPER_URL = "https://darkzmaj.eu"
+const val DEVELOPER_URL = "https://darkzmaj.com"
 const val SOURCE_URL = "https://github.com/darkzmaj/CeeCee"
 
 private fun openUrl(ctx: Context, url: String) {
@@ -432,7 +432,7 @@ private fun AboutPage(onBack: () -> Unit, closeSettings: () -> Unit) {
         }
         item {
             Panel {
-                SettingRow("Developed by Maj Kovačič aka DarkZmaj", "darkzmaj.eu", onClick = { openUrl(c, DEVELOPER_URL) })
+                SettingRow("Developed by Maj Kovačič aka DarkZmaj", "darkzmaj.com", onClick = { openUrl(c, DEVELOPER_URL) })
                 RowDivider()
                 SettingRow("Source code", "github.com/darkzmaj/CeeCee", onClick = { openUrl(c, SOURCE_URL) })
             }
