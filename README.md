@@ -54,4 +54,4 @@ In `local.properties`, set `sdk.dir` to your SDK path.
 **Signing:** `keystore/cuki-release.jks` + `keystore/signing.properties`, kept out of git. Back them up: updates must be signed with the same key.
 
 ## Credits
-Developed by Maj Kovačič aka DarkZmaj, [darkzmaj.eu](https://darkzmaj.eu). Source: [github.com/darkzmaj/CeeCee](https://github.com/darkzmaj/CeeCee).
+Developed by Maj Kovačič aka DarkZmaj, [darkzmaj.com](https://darkzmaj.com). Source: [github.com/darkzmaj/CeeCee](https://github.com/darkzmaj/CeeCee).
