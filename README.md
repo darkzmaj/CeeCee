@@ -1,5 +1,7 @@
 # CeeCee
 
+> **Status: unfinished and archived.** CeeCee is an Android app I stopped working on before it was done. The code is published as is, for reference and for anyone who wants to build on it. It gets no updates, and issues and pull requests are closed.
+
 Notes, alarms, world clock, timers, stopwatch and a calendar in one Android app. It works fully offline and keeps everything encrypted on the phone.
 
 ![CeeCee screens](docs/screenshots/overview.png)
@@ -55,3 +57,6 @@ In `local.properties`, set `sdk.dir` to your SDK path.
 
 ## Credits
 Developed by Maj Kovačič aka DarkZmaj, [darkzmaj.com](https://darkzmaj.com). Source: [github.com/darkzmaj/CeeCee](https://github.com/darkzmaj/CeeCee).
+
+## License
+MIT, see [LICENSE](LICENSE).
